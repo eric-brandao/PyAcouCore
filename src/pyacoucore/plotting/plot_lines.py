@@ -125,7 +125,7 @@ def plot_spk_mag_pha(freq, spk, ax = None, xlims = None, ylims = None,
 
 def plot_spk_re_imag(freq, spk, ax = None, xlims = None, ylims = None, 
               color = 'tab:blue', linewidth = 1.5, linestyle = '-',
-              alpha = 1.0, label = None):
+              alpha = 1.0, label = None, figsize = (10,3)):
     """ plot spectrum of signals Real and Imag (single channel)
     
     freq : numpy1dArray
@@ -135,7 +135,7 @@ def plot_spk_re_imag(freq, spk, ax = None, xlims = None, ylims = None,
     """
     # Create axis if axis is None
     if ax is None:
-        _, ax = give_me_an_ax(figshape = (1, 2), figsize = (10,3))
+        _, ax = give_me_an_ax(figshape = (2, 1), figsize = figsize)
 
     spk_re = np.real(spk)
     spk_im = np.imag(spk)
@@ -145,7 +145,7 @@ def plot_spk_re_imag(freq, spk, ax = None, xlims = None, ylims = None,
                   linestyle = linestyle, alpha = alpha, 
                   label = label, xlabel = "Frequency [Hz]", ylabel = "Real [-]",
                   linx = False, liny = True, 
-                  xticks = [31.5, 63, 125, 250, 500, 1000, 2000, 4000, 8000, 16000])
+                  xticks = [16, 31.5, 63, 125, 250, 500, 1000, 2000, 4000, 8000, 16000])
     # plot imag
     plot_1d_curve(freq, spk_im, ax[ax.shape[0]-1,ax.shape[1]-1], 
                   xlims = xlims, ylims = ylims,
@@ -153,7 +153,7 @@ def plot_spk_re_imag(freq, spk, ax = None, xlims = None, ylims = None,
                   linestyle = linestyle, alpha = alpha, 
                   label = label, xlabel = "Frequency [Hz]", ylabel = "Imag. [-]",
                   linx = False, liny = True, 
-                  xticks = [31.5, 63, 125, 250, 500, 1000, 2000, 4000, 8000, 16000])    
+                  xticks = [16, 31.5, 63, 125, 250, 500, 1000, 2000, 4000, 8000, 16000])    
     return ax
 
 def plot_absorption(freq, abs_coeff, ax = None, xlim = None, ylim = None, 
@@ -193,7 +193,7 @@ def plot_absorption_theta(theta, abs_coeff, ax = None, xlim = None, ylim = None,
         _, ax = give_me_an_ax()
         ax = ax[0,0]
     
-    plot_1d_curve(theta, abs_coeff, ax, ylims = (-0.2, 1.2),
+    plot_1d_curve(theta, abs_coeff, ax, ylims = (-0.2, 1.2), xlims = xlim,
                   color = color, linewidth = linewidth, 
                   linestyle = linestyle, alpha = alpha, 
                   label = label, xlabel = r"$\theta$ [deg]", ylabel = r"$\alpha$  [-]",

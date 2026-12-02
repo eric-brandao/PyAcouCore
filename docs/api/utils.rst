@@ -28,6 +28,9 @@ Diffusion & Scattering coefficients
 .. autofunction:: pyacoucore.utils.diffusion_coef_norm
 .. autofunction:: pyacoucore.utils.scattering_coef_angdep
 
+Numerical methods
+-----------------
 
+.. autofunction:: pyacoucore.utils.MPM
 
 

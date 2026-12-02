@@ -2,7 +2,7 @@
 import pickle
 from pathlib import Path
 import numpy as np
-from scipy.interpolate import griddata
+import scipy
 
 #import matplotlib.pyplot as plt
 #import matplotlib.tri as mtri
@@ -321,7 +321,7 @@ def interpolate2regulargrid(sph, data_sph, grid_phi, grid_theta,
     angular_pts = np.column_stack((phi, theta))
 
     # Interpolate onto the regular angular grid
-    grid_data = griddata(
+    grid_data = scipy.interpolate.griddata(
         angular_pts,
         data_sph,
         (grid_phi, grid_theta),
@@ -705,8 +705,9 @@ def add_noise(b_true, snr=20, seed=10):
         Noiseless measurement vector.
     snr : float, default=20
         Target signal-to-noise ratio in decibels.
-    seed : int, default=0
-        Random seed.
+    seed : int, numpy.random.Generator or None, default=10
+        Random seed or random number generator used for
+        reproducible noise generation
 
     Returns
     -------
@@ -1075,34 +1076,92 @@ def scattering_coef_angdep(frequency, p_sample, p_ref):
         scatt_coeff[jf] = 1-sum_corr/(sum_mod2_sample * sum_mod2_ref)
     return scatt_coeff
   
-
-
 def MPM(samp, L, Ts, tol):
-    """ Matrix Pencil Method (implemented by Martin Eser - JASA 2021)
-    
-    Parameters
-    ----------
-    samp : numpy1dArray
-        Samples of the variable of interest
-    L : int
-        Pencil Parameter
-    Ts : float
-        Sampling period
-    tol : float
-        Tolerance for SVD truncation
-    
-    Parameters
-    ----------
-    An : numpy1dArray
-        Amplitudes in transformed space
-    Bn : numpy1dArray
-        Locations in transformed space
-    """
-    # samp: samples of reflection coefficient; sampled at each K_z0 calculated from t
-    # L: pencil parameter
-    # Ts: sampling rate deltat in Eser, 2021
-    # tol: SVD truncation threshold
+    r"""
+    Approximate sampled data by a series of complex exponentials
+    using the Matrix Pencil Method (MPM).
 
+    The method estimates the complex amplitudes and exponential
+    coefficients from uniformly sampled data using a truncated
+    singular value decomposition of a Hankel matrix.
+
+    Parameters
+    ----------
+    samp : array_like
+        Real or complex uniformly spaced samples of the variable
+        of interest, with shape (M,).
+    L : int
+        Pencil parameter, defining the dimensions of the Hankel
+        matrix. A typical choice is L = M // 2 - 1.
+    Ts : float
+        Sampling interval of the independent variable.
+        Must be positive.
+    tol : float
+        Relative tolerance for singular value truncation.
+        Determines the number of complex exponentials retained
+        in the approximation.
+
+    Returns
+    -------
+    An : numpy.ndarray
+        Complex amplitudes of the exponential expansion,
+        with shape (N,).
+    Bn : numpy.ndarray
+        Complex exponential coefficients, with shape (N,).
+        Their units are the inverse of the units of the
+        sampling interval Ts.
+
+    Notes
+    -----
+    The sampled data are approximated by a series of complex
+    exponentials of the form
+
+    .. math::
+
+        s[m] \approx \sum_{n=1}^{N} A_n
+        \exp(B_n m T_s),
+
+    where :math:`m = 0, \ldots, M-1` and :math:`N` is the
+    number of retained exponential terms.
+
+    The samples are arranged in a Hankel matrix of shape
+    (M-L, L+1). Singular value decomposition (SVD) is used
+    to determine the dominant components of the sampled data.
+
+    The signal poles are obtained from the eigenvalue problem
+
+    .. math::
+
+        z_n = \mathrm{eig}
+        \left(\mathbf{Y}_1^\dagger \mathbf{Y}_2\right),
+
+    where :math:`\dagger` denotes the Moore-Penrose
+    pseudoinverse and the matrices :math:`\mathbf{Y}_1`
+    and :math:`\mathbf{Y}_2` are constructed from the
+    truncated SVD.
+
+    The exponential coefficients are then calculated as
+
+    .. math::
+
+        B_n = \frac{\ln(z_n)}{T_s}.
+
+    The amplitudes :math:`A_n` are obtained by solving
+    a Vandermonde system in the least-squares sense.
+
+    The present implementation follows the formulation
+    described by Eser et al. [Eser2021]_ in the context
+    of the direct discrete complex image method (DCIM).
+
+    References
+    ----------
+    .. [Eser2021] M. Eser, C. Gurbuz, E. Brandao and S. Marburg,
+       "Direct discrete complex image method for sound field
+       evaluation above a non-locally reacting layer,"
+       Journal of the Acoustical Society of America,
+       vol. 150, no. 5, pp. 3509-3520, 2021.
+       https://doi.org/10.1121/10.0007065
+    """
     Y = scipy.linalg.hankel(samp)[: len(samp) - L, : L + 1]  # full Hankel matrix
     U, s, Vh = np.linalg.svd(Y)  # singular value decomposition (SVD) of Hankel matrix
     indx = np.where(s < s.max() * tol)[0][
@@ -1116,28 +1175,31 @@ def MPM(samp, L, Ts, tol):
     np.fill_diagonal(spr, s[:indx])
     Y1 = (U.dot(spr)).dot(V1pr.conj().T)
     Y2 = (U.dot(spr)).dot(V2pr.conj().T)
-
+    # Old imp.
+    #poles = scipy.linalg.eigvals(
+    #    np.dot(scipy.linalg.pinv(Y1), Y2))  # Eq. (15) in Eser, 2021
+    # poles = poles[pole_indices[:indx]]
+    # 2nd option
+    #poles = scipy.linalg.eigvals(
+    #    np.dot(scipy.linalg.pinv(Y1), Y2))  # Eq. (15) in Eser, 2021
+    #pole_indices = np.argsort(np.abs(poles))[::-1]
+    #poles = poles[pole_indices[:indx]]
+    # 3rd option
+    Vpr = Vh.conj().T[:, :indx]
+    V1pr = Vpr[:-1, :]
+    V2pr = Vpr[1:, :]
     poles = scipy.linalg.eigvals(
-        np.dot(scipy.linalg.pinv(Y1), Y2)
-    )  # Eq. (15) in Eser, 2021
-    poles = poles[:indx]  # z_n in Eser, 2021
+        V2pr.conj().T @ scipy.linalg.pinv(V1pr.conj().T))
 
-    # alp = np.log(np.abs(poles[:]))/(Ts)
-    # freqs = np.arctan2(np.imag(poles[:]),np.real(poles[:]))/(2*np.pi*Ts)
-    # Bn = (alp+1j*(2*np.pi*freqs))*Ts
     Bn = np.log(poles[:]) / Ts  # Eq. (16) in Eser, 2021
-
     Vrhs = np.array((samp))  # right hand side of Eq. (17) in Eser, 2021
     Van = np.vstack(
         [poles ** (i) for i in range(np.shape(samp)[0])]
     )  # Vandermonde matrix in Eq. (17) in Eser, 2021
     # calculate An from least-squares Vandermonde system
     An = np.linalg.lstsq(Van, Vrhs, rcond=None)[0]  # Solution of Eq. (17) in Eser, 2021
-
     return An, Bn  # output of sought coeffcients of the series of exponentials
     
-
-
 def _cart2sph0(x,y,z):
     """
     this function is used to convert from cartesian to spherical coordinates
